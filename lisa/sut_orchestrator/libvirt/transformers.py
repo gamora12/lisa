@@ -466,8 +466,9 @@ class LibvirtSourceInstaller(LibvirtInstaller):
 
 class CloudHypervisorSourceInstaller(CloudHypervisorInstaller):
     _distro_package_mapping = {
-        Ubuntu.__name__: ["gcc", "make"],
+        Ubuntu.__name__: ["curl", "gcc", "make"],
         CBLMariner.__name__: [
+            "curl",
             "gcc",
             "binutils",
             "glibc-devel",
@@ -488,7 +489,7 @@ class CloudHypervisorSourceInstaller(CloudHypervisorInstaller):
 
     def _build_and_install(self, code_path: PurePath) -> None:
         self._node.execute(
-            self._build_cmd,
+            f'. "$HOME/.cargo/env" && {self._build_cmd}',
             shell=True,
             sudo=False,
             cwd=code_path,
@@ -519,7 +520,7 @@ class CloudHypervisorSourceInstaller(CloudHypervisorInstaller):
         packages_list = self._distro_package_mapping[type(linux).__name__]
         linux.install_packages(packages_list)
         self._node.execute(
-            "curl https://sh.rustup.rs -sSf | sh -s -- -y",
+            "bash -o pipefail -c 'curl https://sh.rustup.rs -sSf | sh -s -- -y'",
             shell=True,
             sudo=False,
             timeout=RUSTUP_INSTALL_TIMEOUT_SECONDS,
@@ -530,7 +531,6 @@ class CloudHypervisorSourceInstaller(CloudHypervisorInstaller):
                 "or was interrupted."
             ),
         )
-        self._node.execute("source ~/.cargo/env", shell=True, sudo=False)
         if isinstance(self._node.os, Ubuntu):
             output = self._node.execute("echo $HOME", shell=True)
             path = self._node.get_pure_path(output.stdout)
@@ -540,7 +540,14 @@ class CloudHypervisorSourceInstaller(CloudHypervisorInstaller):
                 sudo=True,
                 cwd=path,
             )
-        self._node.execute("cargo --version", shell=True)
+        self._node.execute(
+            '. "$HOME/.cargo/env" && cargo --version',
+            shell=True,
+            expected_exit_code=0,
+            expected_exit_code_failure_message=(
+                "Rust installation completed but Cargo is unavailable"
+            ),
+        )
 
     def install(self) -> str:
         runbook: SourceInstallerSchema = self.runbook
